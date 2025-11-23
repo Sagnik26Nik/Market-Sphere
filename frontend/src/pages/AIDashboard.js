@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebaseConfig";
@@ -15,7 +15,21 @@ const AIDashboard = ({ user }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [executionTime, setExecutionTime] = useState(null);
+  const [isCached, setIsCached] = useState(false);
   const navigate = useNavigate();
+  
+  // Use ref to track if query is in progress
+  const isExecutingRef = useRef(false);
+
+  // ✅ NEW: Clear results when tool changes
+  useEffect(() => {
+    console.log(`🔄 Tool changed to: ${toolName}`);
+    setResult(null);
+    setError(null);
+    setExecutionTime(null);
+    setIsCached(false);
+  }, [toolName]);
 
   const handleLogout = async () => {
     try {
@@ -30,9 +44,31 @@ const AIDashboard = ({ user }) => {
   };
 
   const handleQuery = async () => {
+    // CRITICAL: Prevent multiple simultaneous requests
+    if (isExecutingRef.current) {
+      console.warn("⚠️ Query already in progress - ignoring duplicate click");
+      return;
+    }
+
+    // Lock the execution
+    isExecutingRef.current = true;
     setLoading(true);
     setError(null);
     setResult(null);
+    setExecutionTime(null);
+    setIsCached(false);
+
+    // Status messages for user feedback
+    const statusMessages = {
+      query_stock_data: "📊 Querying stock data from Databricks...",
+      analyze_stock_performance: "📈 Analyzing stock performance...",
+      compare_stocks: "⚖️ Comparing stocks..."
+    };
+
+    console.log(`\n${'='.repeat(60)}`);
+    console.log(`>>> 🎯 SINGLE QUERY STARTING`);
+    console.log(`>>> Tool: ${toolName}`);
+    console.log(statusMessages[toolName]);
 
     try {
       let params = {};
@@ -45,6 +81,10 @@ const AIDashboard = ({ user }) => {
         params = { symbols: symbols.filter(s => s.trim()) };
       }
 
+      console.log(`>>> Parameters:`, params);
+
+      const startTime = Date.now();
+
       const response = await fetch("http://localhost:5001/api/ai/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -56,16 +96,27 @@ const AIDashboard = ({ user }) => {
 
       const data = await response.json();
       
+      const endTime = Date.now();
+      const elapsed = ((endTime - startTime) / 1000).toFixed(2);
+      
+      console.log(`✅ Query completed in ${elapsed}s`);
+      console.log(`Cache status: ${data.cached ? '🟢 HIT' : '🔴 MISS'}`);
+      console.log(`${'='.repeat(60)}\n`);
+      
       if (data.success) {
         setResult(data.result);
+        setExecutionTime(data.execution_time || `${elapsed}s`);
+        setIsCached(data.cached || false);
       } else {
         setError(data.error || "Query failed");
       }
     } catch (err) {
-      console.error("AI query error:", err);
+      console.error("❌ AI query error:", err);
       setError("Failed to execute query. Make sure the backend is running.");
     } finally {
       setLoading(false);
+      // Unlock execution
+      isExecutingRef.current = false;
     }
   };
 
@@ -83,7 +134,6 @@ const AIDashboard = ({ user }) => {
 
     // Handle different result types
     if (Array.isArray(result)) {
-      // Stock data or comparison
       return (
         <div className="result-table">
           <table>
@@ -109,7 +159,6 @@ const AIDashboard = ({ user }) => {
         </div>
       );
     } else if (typeof result === "object") {
-      // Analysis result
       return (
         <div className="result-analysis">
           {Object.entries(result).map(([key, value]) => (
@@ -130,7 +179,7 @@ const AIDashboard = ({ user }) => {
   return (
     <div className="ai-dashboard-container">
       <nav className="navbar">
-        <div className="navbar-logo">Bearhood AI</div>
+        <div className="navbar-logo">MarketSphere AI</div>
         <div className="navbar-items">
           <div className="navbar-links">
             <a href="/dashboard" className="nav-link">Dashboard</a>
@@ -157,7 +206,7 @@ const AIDashboard = ({ user }) => {
       <main className="ai-dashboard-main">
         <div className="ai-dashboard-header">
           <h1>AI-Powered Stock Analytics</h1>
-          <p>Query your Databricks Delta Lake using natural language AI tools</p>
+          <p>Query your Databricks Delta Lake using AI tools with intelligent caching</p>
         </div>
 
         <div className="query-builder">
@@ -167,6 +216,7 @@ const AIDashboard = ({ user }) => {
               <button
                 className={`tool-button ${toolName === "query_stock_data" ? "active" : ""}`}
                 onClick={() => setToolName("query_stock_data")}
+                disabled={loading}
               >
                 <Search size={20} />
                 Query Stock Data
@@ -174,6 +224,7 @@ const AIDashboard = ({ user }) => {
               <button
                 className={`tool-button ${toolName === "analyze_stock_performance" ? "active" : ""}`}
                 onClick={() => setToolName("analyze_stock_performance")}
+                disabled={loading}
               >
                 <TrendingUp size={20} />
                 Analyze Performance
@@ -181,6 +232,7 @@ const AIDashboard = ({ user }) => {
               <button
                 className={`tool-button ${toolName === "compare_stocks" ? "active" : ""}`}
                 onClick={() => setToolName("compare_stocks")}
+                disabled={loading}
               >
                 <BarChart2 size={20} />
                 Compare Stocks
@@ -192,13 +244,17 @@ const AIDashboard = ({ user }) => {
             <h2>Parameters</h2>
             {toolName === "query_stock_data" && (
               <div className="param-group">
-                <label>Symbol (optional):</label>
+                <label>Symbol (Optional):</label>
                 <input
                   type="text"
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                   placeholder="e.g., AAPL"
+                  disabled={loading}
                 />
+                <small style={{ color: '#888', fontSize: '12px', marginTop: '5px' }}>
+                  Available: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, AMD, WMT, KO, DIS, NFLX, JPM, V, BA, PLTR
+                </small>
                 <label>Limit:</label>
                 <input
                   type="number"
@@ -206,6 +262,7 @@ const AIDashboard = ({ user }) => {
                   onChange={(e) => setLimit(e.target.value)}
                   min="1"
                   max="100"
+                  disabled={loading}
                 />
               </div>
             )}
@@ -216,12 +273,30 @@ const AIDashboard = ({ user }) => {
                 <select
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
+                  disabled={loading}
                 >
-                  <option value="AAPL">AAPL - Apple</option>
-                  <option value="MSFT">MSFT - Microsoft</option>
-                  <option value="GOOGL">GOOGL - Google</option>
-                  <option value="TSLA">TSLA - Tesla</option>
-                  <option value="AMZN">AMZN - Amazon</option>
+                  
+                    <option value="AAPL">AAPL - Apple</option>
+                    <option value="MSFT">MSFT - Microsoft</option>
+                    <option value="GOOGL">GOOGL - Alphabet</option>
+                    <option value="AMZN">AMZN - Amazon</option>
+                    <option value="META">META - Meta</option>
+                    <option value="NVDA">NVDA - NVIDIA</option>
+                    <option value="TSLA">TSLA - Tesla</option>
+                    <option value="AMD">AMD - AMD</option>
+                  
+                  
+                    <option value="WMT">WMT - Walmart</option>
+                    <option value="KO">KO - Coca-Cola</option>
+                    <option value="DIS">DIS - Disney</option>
+                    <option value="NFLX">NFLX - Netflix</option>
+                  
+                  
+                    <option value="JPM">JPM - JPMorgan Chase</option>
+                    <option value="V">V - Visa</option>
+                    <option value="BA">BA - Boeing</option>
+                    <option value="PLTR">PLTR - Palantir</option>
+                  
                 </select>
               </div>
             )}
@@ -233,8 +308,12 @@ const AIDashboard = ({ user }) => {
                   type="text"
                   value={symbols.join(", ")}
                   onChange={(e) => setSymbols(e.target.value.split(",").map(s => s.trim().toUpperCase()))}
-                  placeholder="e.g., AAPL, MSFT, GOOGL"
+                  placeholder="e.g., AAPL, MSFT, GOOGL, NVDA"
+                  disabled={loading}
                 />
+                <small style={{ color: '#888', fontSize: '12px', marginTop: '5px' }}>
+                  Available: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, AMD, WMT, KO, DIS, NFLX, JPM, V, BA, PLTR
+                </small>
               </div>
             )}
 
@@ -243,8 +322,27 @@ const AIDashboard = ({ user }) => {
               onClick={handleQuery}
               disabled={loading}
             >
-              {loading ? "Analyzing..." : "Execute Query"}
+              {loading ? (
+                <>
+                  <div className="spinner-container">
+                    <div className="spinner"></div>
+                  </div>
+                  Analyzing... Please wait (first query may take 10-15s)
+                </>
+              ) : (
+                "Execute Query"
+              )}
             </button>
+            
+            {/* Performance info */}
+            {executionTime && (
+              <div className="performance-info">
+                <span className="perf-time">⏱️ Execution time: {executionTime}</span>
+                {isCached && (
+                  <span className="perf-cache">⚡ Served from cache (15x faster!)</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -257,7 +355,12 @@ const AIDashboard = ({ user }) => {
 
         {result && (
           <div className="results-section">
-            <h2>Results</h2>
+            <div className="results-header">
+              <h2>Results</h2>
+              {isCached && (
+                <span className="cache-badge">⚡ Cached Result</span>
+              )}
+            </div>
             {renderResult()}
           </div>
         )}

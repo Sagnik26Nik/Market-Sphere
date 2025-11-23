@@ -1,4 +1,4 @@
-# simple_websocket.py - Simplified version without Spark/Azure
+# simple_websocket.py - Optimized version with better error handling
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ import json
 from datetime import datetime
 from profit_loss import PaperTrading
 import database
+from ai_features import router as ai_router
 
 # Disable origin check for WebSocket (development only)
 from starlette.websockets import WebSocket as StarletteWebSocket
@@ -27,26 +28,56 @@ app.add_middleware(
 # Initialize the SQLite database
 database.init_db()
 
+# Expanded ticker list - more diversified across sectors
 tickers = [
-    "AAPL", "META", "TSLA", "GOOG", "NFLX", "GOOGL",
-    "WMT", "AMD", "AMZN", "MSFT", "NVDA", "DIS", "KO", "PLTR"
+    # Tech Giants
+    "AAPL",   # Apple - Consumer Electronics
+    "MSFT",   # Microsoft - Software
+    "GOOGL",  # Alphabet - Search/Advertising
+    "AMZN",   # Amazon - E-commerce/Cloud
+    "META",   # Meta - Social Media
+    "NVDA",   # NVIDIA - Semiconductors
+    "TSLA",   # Tesla - Electric Vehicles
+    "AMD",    # AMD - Semiconductors
+    
+    # Traditional & Consumer
+    "WMT",    # Walmart - Retail
+    "KO",     # Coca-Cola - Beverages
+    "DIS",    # Disney - Entertainment
+    "NFLX",   # Netflix - Streaming
+    
+    # Finance & Other
+    "JPM",    # JPMorgan Chase - Banking
+    "V",      # Visa - Payments
+    "BA",     # Boeing - Aerospace
+    "PLTR",   # Palantir - Data Analytics
 ]
+
+print(f"📊 Tracking {len(tickers)} stocks: {', '.join(tickers)}")
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
+    print("📡 WebSocket client connected")
+    
     try:
         while True:
             prices = {}
+            successful_fetches = 0
+            
             for symbol in tickers:
                 try:
                     ticker_obj = yf.Ticker(symbol)
                     info = ticker_obj.info
 
+                    # Try multiple price sources
                     price = (
-                        info.get("postMarketPrice")
-                        or info.get("preMarketPrice")
-                        or info.get("regularMarketPrice")
+                        info.get("currentPrice") or
+                        info.get("regularMarketPrice") or
+                        info.get("postMarketPrice") or
+                        info.get("preMarketPrice") or
+                        info.get("previousClose") or
+                        0.0
                     )
 
                     prices[symbol] = {
@@ -65,19 +96,35 @@ async def websocket_endpoint(websocket: WebSocket):
                         "exchange": info.get("exchange", ""),
                         "shortName": info.get("shortName", symbol)
                     }
+                    successful_fetches += 1
+                    
                 except Exception as e:
-                    print(f"Failed to fetch {symbol}: {e}")
-                    prices[symbol] = {"error": str(e)}
-                await asyncio.sleep(0.5)
-            await asyncio.sleep(0)
+                    print(f"⚠️ Failed to fetch {symbol}: {str(e)[:50]}")
+                    prices[symbol] = {
+                        "price": 0.0,
+                        "error": "Data unavailable"
+                    }
+                
+                await asyncio.sleep(0.1)  # Small delay between requests
+            
+            # Update trader prices
             trader.update_prices(prices)
+            
+            # Send to client
             await websocket.send_text(json.dumps(prices))
+            print(f"✅ Sent prices for {successful_fetches}/{len(tickers)} stocks")
+            
+            # Wait 5 seconds before next update
             await asyncio.sleep(5)
+            
     except WebSocketDisconnect:
-        print("Client disconnected")
+        print("📡 WebSocket client disconnected")
     except Exception as e:
-        print("Error:", e)
-        await websocket.close()
+        print(f"❌ WebSocket error: {e}")
+        try:
+            await websocket.close()
+        except:
+            pass
 
 trader = PaperTrading()
 
@@ -89,9 +136,14 @@ class TradeRequest(BaseModel):
 
 @app.post("/trade")
 def execute_trade(trade: TradeRequest):
-    print("Received trade payload:", trade.dict())
+    print(f"\n{'='*60}")
+    print(f">>> 💰 TRADE REQUEST")
+    print(f">>> Action: {trade.action}")
+    print(f">>> Symbol: {trade.symbol}")
+    print(f">>> Quantity: {trade.quantity}")
+    print(f">>> Email: {trade.email}")
     
-    # If the trade action is SELL, verify that the user has enough shares.
+    # If the trade action is SELL, verify that the user has enough shares
     if trade.action.upper() == "SELL":
         current_shares = 0
         trades = database.get_trades(trade.email)
@@ -101,9 +153,11 @@ def execute_trade(trade: TradeRequest):
                     current_shares += t["quantity"]
                 elif t["action"].upper() == "SELL":
                     current_shares -= t["quantity"]
+        
         if current_shares < trade.quantity:
-            error_message = "Not enough shares to sell"
-            print(error_message)
+            error_message = f"Not enough shares to sell. You own {current_shares} shares."
+            print(f">>> ❌ {error_message}")
+            print(f"{'='*60}\n")
             return {
                 "status": "error",
                 "message": error_message
@@ -114,9 +168,10 @@ def execute_trade(trade: TradeRequest):
         available_cash = portfolio_data.get("cash", 0)
         
         executed_price = trader.get_price(trade.symbol)
-        if not executed_price:
-            error_message = "Cannot determine the price for " + trade.symbol
-            print(error_message)
+        if not executed_price or executed_price == 0:
+            error_message = f"Cannot determine the price for {trade.symbol}"
+            print(f">>> ❌ {error_message}")
+            print(f"{'='*60}\n")
             return {
                 "status": "error",
                 "message": error_message
@@ -124,23 +179,36 @@ def execute_trade(trade: TradeRequest):
         
         total_cost = executed_price * trade.quantity
         if available_cash < total_cost:
-            error_message = f"Not enough funds to buy. Available funds: ${available_cash:.2f}"
-            print(error_message)
+            error_message = f"Not enough funds. Need ${total_cost:.2f}, have ${available_cash:.2f}"
+            print(f">>> ❌ {error_message}")
+            print(f"{'='*60}\n")
             return {
                 "status": "error",
                 "message": error_message
             }
     
+    # Execute trade
     trader.trade(trade.action, trade.symbol, trade.quantity)
     executed_price = trader.get_price(trade.symbol)
     total = executed_price * trade.quantity if executed_price else 0
 
     if trade.email:
         trade_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        print(f"Inserting trade for {trade.email} at {trade_date}")
-        database.add_trade(trade.email, trade.action, trade.symbol, trade.quantity, executed_price, total, trade_date)
+        database.add_trade(
+            trade.email, 
+            trade.action, 
+            trade.symbol, 
+            trade.quantity, 
+            executed_price, 
+            total, 
+            trade_date
+        )
+        print(f">>> ✅ Trade executed at ${executed_price:.2f}")
+        print(f">>> Total: ${total:.2f}")
     else:
-        print("No email provided; not recording trade.")
+        print(">>> ⚠️ No email provided; not recording trade")
+    
+    print(f"{'='*60}\n")
 
     return {
         "status": "success",
@@ -152,91 +220,64 @@ def execute_trade(trade: TradeRequest):
         "message": "Trade executed successfully"
     }
 
-class SignupRequest(BaseModel):
-    firstName: str
-    lastName: str
-    email: str
-    password: str
-
-@app.post("/signup")
-def signup(signup_data: SignupRequest):
-    success = database.add_user(signup_data.firstName, signup_data.lastName, signup_data.email, signup_data.password)
-    if success:
-        return {"status": "success", "message": "User created successfully"}
-    else:
-        return {"status": "error", "message": "Email already exists"}
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-@app.post("/login")
-def login(login_data: LoginRequest):
-    if database.verify_user(login_data.email, login_data.password):
-        return {"status": "success", "message": "Login successful"}
-    else:
-        return {"status": "error", "message": "Invalid email or password"}
-
 @app.get("/historical")
 def get_historical_data(
-    ticker: str = Query(..., description="Ticker symbol (e.g. TSLA)"),
+    ticker: str = Query(..., description="Ticker symbol (e.g. AAPL)"),
     period: str = Query("1M", description="Period (e.g. 1D, 1W, 1M, etc.)")
 ):
     try:
-        print(f"Fetching historical data for ticker: {ticker} and period: {period}")
+        print(f"📊 Fetching historical data: {ticker} ({period})")
         
         if period == "1D":
-            df_current = yf.Ticker(ticker).history(period="1d", interval="5m", prepost=True)
-            if df_current.empty:
-                print("No current day data available from yfinance.")
+            df = yf.Ticker(ticker).history(period="1d", interval="5m", prepost=True)
+            if df.empty:
+                print("⚠️ No intraday data available")
                 return []
-            pandas_df = df_current.reset_index()[["Datetime", "Close"]]
+            pandas_df = df.reset_index()[["Datetime", "Close"]]
             pandas_df.rename(columns={"Datetime": "date", "Close": "close"}, inplace=True)
-            pandas_df.sort_values("date", inplace=True)
-            json_data = pandas_df.to_json(orient="records", date_format="iso")
-            data_list = json.loads(json_data)
-            return data_list
-        
-        if period == "1W":
-            df_current = yf.Ticker(ticker).history(period="1wk", interval="1h", prepost=True)
-            if df_current.empty:
-                print("No weekly data available from yfinance.")
+            
+        elif period == "1W":
+            df = yf.Ticker(ticker).history(period="1wk", interval="1h", prepost=True)
+            if df.empty:
+                print("⚠️ No weekly data available")
                 return []
-            pandas_df = df_current.reset_index()[["Datetime", "Close"]]
+            pandas_df = df.reset_index()[["Datetime", "Close"]]
             pandas_df.rename(columns={"Datetime": "date", "Close": "close"}, inplace=True)
-            pandas_df.sort_values("date", inplace=True)
-            json_data = pandas_df.to_json(orient="records", date_format="iso")
-            data_list = json.loads(json_data)
-            return data_list
+            
+        else:
+            # For other periods
+            period_map = {
+                "1M": "1mo",
+                "3M": "3mo",
+                "YTD": "ytd",
+                "1Y": "1y",
+                "5Y": "5y",
+                "MAX": "max"
+            }
+            
+            yf_period = period_map.get(period, "1mo")
+            df = yf.Ticker(ticker).history(period=yf_period)
+            
+            if df.empty:
+                print("⚠️ No historical data available")
+                return []
+            
+            pandas_df = df.reset_index()[["Date", "Close"]]
+            pandas_df.rename(columns={"Date": "date", "Close": "close"}, inplace=True)
         
-        # For other periods, use yfinance directly
-        period_map = {
-            "1M": "1mo",
-            "3M": "3mo",
-            "YTD": "ytd",
-            "1Y": "1y",
-            "5Y": "5y",
-            "MAX": "max"
-        }
-        
-        yf_period = period_map.get(period, "1mo")
-        df = yf.Ticker(ticker).history(period=yf_period)
-        
-        if df.empty:
-            return []
-        
-        pandas_df = df.reset_index()[["Date", "Close"]]
-        pandas_df.rename(columns={"Date": "date", "Close": "close"}, inplace=True)
         pandas_df.sort_values("date", inplace=True)
         json_data = pandas_df.to_json(orient="records", date_format="iso")
         data_list = json.loads(json_data)
+        
+        print(f"✅ Returned {len(data_list)} data points")
         return data_list
         
     except Exception as e:
-        print("Error in /historical endpoint:", e)
+        print(f"❌ Error fetching historical data: {e}")
         return {"error": str(e)}
 
 def calculate_portfolio(email: str):
+    """Calculate portfolio value and positions"""
     base_balance = 10000
     cash = base_balance
     positions = {}
@@ -245,7 +286,7 @@ def calculate_portfolio(email: str):
     try:
         trades = database.get_trades(email)
     except Exception as e:
-        print("Error retrieving trades:", e)
+        print(f"⚠️ Error retrieving trades: {e}")
         trades = []
     
     trades.sort(key=lambda x: x.get("date", ""))
@@ -268,6 +309,7 @@ def calculate_portfolio(email: str):
                 pos["avgCost"] = new_total_cost / new_total_qty
             else:
                 positions[symbol] = {"quantity": qty, "avgCost": price}
+                
         elif action == "SELL":
             cash += total_value
             if symbol in positions:
@@ -278,10 +320,12 @@ def calculate_portfolio(email: str):
                     
     positions_list = []
     total_positions_value = 0
+    
     for symbol, pos in positions.items():
         current_price = trader.get_price(symbol) or pos["avgCost"]
         market_value = pos["quantity"] * current_price
         total_positions_value += market_value
+        
         positions_list.append({
             "symbol": symbol,
             "quantity": pos["quantity"],
@@ -308,26 +352,70 @@ def calculate_portfolio(email: str):
 @app.get("/portfolio")
 def get_portfolio(email: str = Query(..., description="User email for portfolio retrieval")):
     try:
+        print(f"📈 Fetching portfolio for {email}")
         portfolio = calculate_portfolio(email)
+        print(f"✅ Portfolio loaded: ${portfolio['totalAccountValue']:.2f}")
         return {"status": "success", "portfolio": portfolio}
     except Exception as e:
+        print(f"❌ Portfolio error: {e}")
         return {"status": "error", "message": str(e)}
 
 @app.websocket("/ws_portfolio")
-async def websocket_portfolio_endpoint(websocket: WebSocket, email: str = Query(..., description="User email for portfolio updates")):
+async def websocket_portfolio_endpoint(
+    websocket: WebSocket, 
+    email: str = Query(..., description="User email for portfolio updates")
+):
     await websocket.accept()
+    print(f"📡 Portfolio WebSocket connected for {email}")
+    
     try:
         while True:
             portfolio = calculate_portfolio(email)
             await websocket.send_text(json.dumps({"portfolio": portfolio}))
             await asyncio.sleep(10)
     except WebSocketDisconnect:
-        print(f"Portfolio WebSocket disconnected for {email}")
+        print(f"📡 Portfolio WebSocket disconnected for {email}")
     except Exception as e:
-        print("Error in portfolio WebSocket:", e)
-        await websocket.close()
+        print(f"❌ Portfolio WebSocket error: {e}")
+        try:
+            await websocket.close()
+        except:
+            pass
+
+@app.get("/")
+def root():
+    return {
+        "status": "ok",
+        "message": "Market Sphere WebSocket Server",
+        "version": "2.0.0",
+        "stocks_tracked": len(tickers),
+        "endpoints": {
+            "websocket": "ws://localhost:8000/ws",
+            "portfolio": "/portfolio?email=user@example.com",
+            "trade": "/trade (POST)",
+            "historical": "/historical?ticker=AAPL&period=1M"
+        }
+    }
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy",
+        "stocks": tickers,
+        "total_stocks": len(tickers)
+    }
+
+app.include_router(ai_router)
 
 if __name__ == "__main__":
     import uvicorn
-    print("Starting simplified WebSocket server on port 8000...")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    print("\n" + "="*60)
+    print("🚀 Starting Market Sphere WebSocket Server")
+    print("="*60)
+    print(f"📊 Tracking {len(tickers)} stocks")
+    print(f"🌐 Server: http://0.0.0.0:8000")
+    print(f"📡 WebSocket: ws://localhost:8000/ws")
+    print(f"📈 Portfolio: http://localhost:8000/portfolio")
+    print("="*60 + "\n")
+    
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")

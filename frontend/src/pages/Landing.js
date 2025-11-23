@@ -6,7 +6,7 @@ const Landing = () => {
   return (
     <div className="landing-container">
       <div className="landing-content">
-        <h1>Welcome to Bearhood</h1>
+        <h1>Welcome to MarketSphere</h1>
         <p>Experience seamless paper trading solutions.</p>
         <div className="landing-buttons">
           <Link to="/signup" className="auth-link">Get Started</Link>

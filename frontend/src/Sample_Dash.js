@@ -8,19 +8,26 @@ import { MarketDataContext } from "./components/MarketDataContext";
 import "./index.css";
 
 const stockOptions = {
+  // Tech Giants
   AAPL: "Apple Inc.",
-  META: "Meta Platforms Inc.",
-  TSLA: "Tesla Inc.",
-  GOOG: "Alphabet Inc. (Class C)",
-  NFLX: "Netflix Inc.",
-  GOOGL: "Alphabet Inc. (Class A)",
-  WMT: "Walmart Inc.",
-  AMD: "Advanced Micro Devices",
-  AMZN: "Amazon.com Inc.",
   MSFT: "Microsoft Corporation",
+  GOOGL: "Alphabet Inc. (Class A)",
+  AMZN: "Amazon.com Inc.",
+  META: "Meta Platforms Inc.",
   NVDA: "NVIDIA Corporation",
-  DIS: "The Walt Disney Company",
+  TSLA: "Tesla Inc.",
+  AMD: "Advanced Micro Devices",
+  
+  // Traditional & Consumer
+  WMT: "Walmart Inc.",
   KO: "The Coca-Cola Company",
+  DIS: "The Walt Disney Company",
+  NFLX: "Netflix Inc.",
+  
+  // Finance & Other
+  JPM: "JPMorgan Chase & Co.",
+  V: "Visa Inc.",
+  BA: "The Boeing Company",
   PLTR: "Palantir Technologies Inc."
 };
 
@@ -53,7 +60,7 @@ const Sample_Dash = ({ user }) => {
     <div className="dashboard-container">
       {/* Navigation Bar */}
       <nav className="navbar">
-        <div className="navbar-logo">Bearhood</div>
+        <div className="navbar-logo">MarketSphere</div>
         <div className="navbar-items">
           <div className="navbar-stock-selector">
             <select

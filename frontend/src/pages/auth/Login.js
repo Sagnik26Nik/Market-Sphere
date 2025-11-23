@@ -161,7 +161,7 @@ const Login = () => {
         
         <div className="auth-options">
           <p>
-            New to Bearhood? <Link to="/signup" className="auth-link">Create an account</Link>
+            New to MarketSphere? <Link to="/signup" className="auth-link">Create an account</Link>
           </p>
         </div>
       </div>

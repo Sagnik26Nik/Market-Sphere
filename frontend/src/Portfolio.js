@@ -1,4 +1,4 @@
-// Portfolio.js
+// Portfolio.js - COMPLETE WITH ALL AI FEATURES
 import React, { useState, useEffect, useRef, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
@@ -16,16 +16,29 @@ import {
   YAxis,
   CartesianGrid,
   LabelList,
-  LineChart,
-  Line,
   Area,
   AreaChart,
 } from "recharts";
 import { MarketDataContext } from "./components/MarketDataContext";
-import { ArrowUpRight, ArrowDownRight, RefreshCw, TrendingUp, ChevronDown, ChevronUp, 
+import { 
+  ArrowUpRight, ArrowDownRight, RefreshCw, TrendingUp, ChevronDown, ChevronUp, 
   AlertTriangle, Clock, DollarSign, BarChart2, PieChart as PieChartIcon, 
-  Activity, Menu, X, Calendar, Filter } from "lucide-react";
+  Activity, Menu, X, Calendar, Filter, ShoppingCart, Brain 
+} from "lucide-react";
 import "./portfolio.css";
+
+// AI Features
+import {
+  AIChatbot,
+  RiskAnalyticsDashboard,
+  PredictiveAlerts,
+  SmartOrderSuggestions,
+  BacktestingSimulator,
+  SentimentDashboard,
+  SocialTradingLeaderboard,
+  AIRebalancing
+} from "./components/AIFeatures";
+import "./components/AIFeatures.css";
 
 const COLORS = ["#00c853", "#ff5252", "#ffab00", "#64ffda", "#d500f9", "#00e676", "#2979ff", "#f50057"];
 const RADIAN = Math.PI / 180;
@@ -74,7 +87,6 @@ const CustomLegend = ({ payload, totalValue }) => {
   );
 };
 
-// Mock data for performance chart
 const generatePerformanceData = (days = 30, startValue = 10000) => {
   const data = [];
   let currentValue = startValue;
@@ -83,17 +95,13 @@ const generatePerformanceData = (days = 30, startValue = 10000) => {
   for (let i = days; i >= 0; i--) {
     const date = new Date(today);
     date.setDate(date.getDate() - i);
-    
-    // Generate some random fluctuation
     const change = Math.random() * 200 - 100;
     currentValue += change;
-    
     data.push({
       date: date.toISOString().split('T')[0],
       value: currentValue,
     });
   }
-  
   return data;
 };
 
@@ -106,7 +114,6 @@ const Portfolio = ({ user }) => {
   const [activeTab, setActiveTab] = useState("overview");
   const [timeRange, setTimeRange] = useState("1M");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
   const [performanceData, setPerformanceData] = useState(() => generatePerformanceData());
   const [filterOpen, setFilterOpen] = useState(false);
   const [filters, setFilters] = useState({
@@ -115,6 +122,14 @@ const Portfolio = ({ user }) => {
     dateRange: "all",
     orderType: "all"
   });
+  
+  // Trading Modal State
+  const [tradingModalOpen, setTradingModalOpen] = useState(false);
+  const [tradeAction, setTradeAction] = useState("BUY");
+  const [tradeSymbol, setTradeSymbol] = useState("AAPL");
+  const [tradeQuantity, setTradeQuantity] = useState(1);
+  const [tradeMessage, setTradeMessage] = useState("");
+  const [tradeLoading, setTradeLoading] = useState(false);
   
   const wsPortfolio = useRef(null);
   const navigate = useNavigate();
@@ -132,17 +147,12 @@ const Portfolio = ({ user }) => {
     }
   };
 
-  // Function to fetch portfolio data from backend REST endpoint.
   const fetchPortfolio = async () => {
     try {
       const res = await fetch(`http://127.0.0.1:8000/portfolio?email=${user.email}`);
-      if (!res.ok) {
-        throw new Error("Failed to fetch portfolio data");
-      }
+      if (!res.ok) throw new Error("Failed to fetch portfolio data");
       const data = await res.json();
       setPortfolio(data.portfolio);
-      
-      // Regenerate performance data on refresh for demo purposes
       setPerformanceData(generatePerformanceData());
     } catch (err) {
       console.error(err);
@@ -153,103 +163,126 @@ const Portfolio = ({ user }) => {
   };
 
   useEffect(() => {
-    fetchPortfolio();
-  }, [user.email]);
+    if (user?.email) fetchPortfolio();
+  }, [user?.email]);
 
-  // Setup WebSocket for full portfolio updates.
   useEffect(() => {
+    if (!user?.email) return;
     const wsUrl = `ws://127.0.0.1:8000/ws_portfolio?email=${user.email}`;
     wsPortfolio.current = new WebSocket(wsUrl);
-
-    wsPortfolio.current.onopen = () => {
-      console.log("Portfolio WebSocket connected.");
-    };
-
+    wsPortfolio.current.onopen = () => console.log("Portfolio WebSocket connected.");
     wsPortfolio.current.onmessage = (event) => {
       try {
         const messageData = JSON.parse(event.data);
-        if (messageData.portfolio) {
-          setPortfolio(messageData.portfolio);
-        }
+        if (messageData.portfolio) setPortfolio(messageData.portfolio);
       } catch (error) {
         console.error("Error parsing portfolio WebSocket message:", error);
       }
     };
-
-    wsPortfolio.current.onerror = (err) => {
-      console.error("Portfolio WebSocket error:", err);
-    };
-
-    wsPortfolio.current.onclose = () => {
-      console.log("Portfolio WebSocket closed.");
-    };
-
+    wsPortfolio.current.onerror = (err) => console.error("Portfolio WebSocket error:", err);
+    wsPortfolio.current.onclose = () => console.log("Portfolio WebSocket closed.");
     return () => {
-      if (wsPortfolio.current) {
-        wsPortfolio.current.close();
-      }
+      if (wsPortfolio.current) wsPortfolio.current.close();
     };
-  }, [user.email]);
+  }, [user?.email]);
 
-  // Update portfolio using common market data.
   useEffect(() => {
-    if (portfolio && portfolio.positions && marketData) {
-      const updatedPositions = portfolio.positions.map((pos) => {
-        const newData = marketData[pos.symbol];
-        if (newData && newData.price) {
-          const newPrice = newData.price;
-          const prevPrice = pos.currentPrice || pos.avgCost;
-          const change = (newPrice - prevPrice) / prevPrice * 100;
-          return {
-            ...pos,
-            currentPrice: newPrice,
-            marketValue: pos.quantity * newPrice,
-            change: change
-          };
-        }
-        return pos;
-      });
-      const totalPositionsValue = updatedPositions.reduce((sum, pos) => sum + pos.marketValue, 0);
-      const totalAccountValue = portfolio.cash + totalPositionsValue;
-      const totalProfitLoss = totalAccountValue - portfolio.baseBalance;
+    if (!portfolio || !portfolio.positions || !marketData) return;
+    const hasUpdates = portfolio.positions.some((pos) => {
+      const newData = marketData[pos.symbol];
+      return newData && newData.price && newData.price !== pos.currentPrice;
+    });
+    if (!hasUpdates) return;
+    const updatedPositions = portfolio.positions.map((pos) => {
+      const newData = marketData[pos.symbol];
+      if (newData && newData.price) {
+        const newPrice = newData.price;
+        const prevPrice = pos.currentPrice || pos.avgCost;
+        const change = (newPrice - prevPrice) / prevPrice * 100;
+        return {
+          ...pos,
+          currentPrice: newPrice,
+          marketValue: pos.quantity * newPrice,
+          change: change
+        };
+      }
+      return pos;
+    });
+    const totalPositionsValue = updatedPositions.reduce((sum, pos) => sum + pos.marketValue, 0);
+    const totalAccountValue = portfolio.cash + totalPositionsValue;
+    const totalProfitLoss = totalAccountValue - portfolio.baseBalance;
+    setPortfolio((prev) => ({
+      ...prev,
+      positions: updatedPositions,
+      totalPositionsValue,
+      totalAccountValue,
+      totalProfitLoss,
+    }));
+  }, [marketData]);
 
-      setPortfolio({
-        ...portfolio,
-        positions: updatedPositions,
-        totalPositionsValue,
-        totalAccountValue,
-        totalProfitLoss,
-      });
-    }
-  }, [marketData, portfolio]);
-
-  // Optional: polling to refresh portfolio on a timer (e.g., every 5 seconds)
   useEffect(() => {
-    const intervalId = setInterval(() => {
-      fetchPortfolio();
-    }, 5000);
+    if (!user?.email) return;
+    const intervalId = setInterval(() => fetchPortfolio(), 60000);
     return () => clearInterval(intervalId);
-  }, [user.email]);
+  }, [user?.email]);
 
-  const toggleBarSort = () => {
-    setSortBarData(sortBarData === "desc" ? "asc" : "desc");
+  const openTradingModal = () => {
+    setTradingModalOpen(true);
+    setTradeMessage("");
   };
-  
-  const toggleFilter = () => {
-    setFilterOpen(!filterOpen);
+
+  const closeTradingModal = () => {
+    setTradingModalOpen(false);
+    setTradeSymbol("AAPL");
+    setTradeQuantity(1);
+    setTradeAction("BUY");
+    setTradeMessage("");
   };
-  
+
+  const executeTrade = async () => {
+    if (!tradeSymbol || tradeQuantity <= 0) {
+      setTradeMessage("Please enter valid symbol and quantity");
+      return;
+    }
+    setTradeLoading(true);
+    setTradeMessage("");
+    try {
+      const response = await fetch("http://127.0.0.1:8000/trade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: tradeAction,
+          symbol: tradeSymbol.toUpperCase(),
+          quantity: parseInt(tradeQuantity),
+          email: user.email,
+        }),
+      });
+      const data = await response.json();
+      if (data.status === "success") {
+        setTradeMessage(`✅ ${tradeAction} order executed: ${tradeQuantity} shares of ${tradeSymbol.toUpperCase()} at $${data.price.toFixed(2)}`);
+        setTimeout(() => {
+          fetchPortfolio();
+          closeTradingModal();
+        }, 1500);
+      } else {
+        setTradeMessage(`❌ ${data.message || "Trade failed"}`);
+      }
+    } catch (err) {
+      console.error("Trade error:", err);
+      setTradeMessage("❌ Failed to execute trade. Please try again.");
+    } finally {
+      setTradeLoading(false);
+    }
+  };
+
+  const toggleBarSort = () => setSortBarData(sortBarData === "desc" ? "asc" : "desc");
+  const toggleFilter = () => setFilterOpen(!filterOpen);
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
-    setFilters({
-      ...filters,
-      [name]: value,
-    });
+    setFilters({ ...filters, [name]: value });
   };
-  
   const applyFilters = (e) => {
     e.preventDefault();
-    // This would filter the actual data in a real implementation
     console.log("Applying filters:", filters);
     setFilterOpen(false);
   };
@@ -270,12 +303,7 @@ const Portfolio = ({ user }) => {
   if (error) return <div className="portfolio-error">{error}</div>;
   if (!portfolio) return <div className="portfolio-empty">No portfolio data available.</div>;
 
-  const pieData = portfolio.positions
-    ? portfolio.positions.map((pos) => ({
-        name: pos.symbol,
-        value: pos.marketValue,
-      }))
-    : [];
+  const pieData = portfolio.positions ? portfolio.positions.map((pos) => ({ name: pos.symbol, value: pos.marketValue })) : [];
   const totalMarketValue = pieData.reduce((sum, item) => sum + item.value, 0);
 
   const tradeVolume = {};
@@ -286,73 +314,146 @@ const Portfolio = ({ user }) => {
       tradeVolume[sym] += order.quantity;
     });
   }
-  let barData = Object.entries(tradeVolume).map(([symbol, volume]) => ({
-    symbol,
-    volume,
-  }));
-  barData = barData.sort((a, b) =>
-    sortBarData === "desc" ? b.volume - a.volume : a.volume - b.volume
-  );
+  let barData = Object.entries(tradeVolume).map(([symbol, volume]) => ({ symbol, volume }));
+  barData = barData.sort((a, b) => sortBarData === "desc" ? b.volume - a.volume : a.volume - b.volume);
 
-  const profitLossData = portfolio.positions
-    ? portfolio.positions.map((pos) => {
-        const costBasis = pos.quantity * pos.avgCost;
-        const currentValue = pos.quantity * pos.currentPrice;
-        const profitLoss = currentValue - costBasis;
-        return {
-          name: pos.symbol,
-          value: profitLoss,
-          fill: profitLoss >= 0 ? "#00c853" : "#ff5252",
-        };
-      })
-    : [];
+  const profitLossData = portfolio.positions ? portfolio.positions.map((pos) => {
+    const costBasis = pos.quantity * pos.avgCost;
+    const currentValue = pos.quantity * pos.currentPrice;
+    const profitLoss = currentValue - costBasis;
+    return { name: pos.symbol, value: profitLoss, fill: profitLoss >= 0 ? "#00c853" : "#ff5252" };
+  }) : [];
     
-  // Calculate rate of return
   const portfolio12MonthReturn = ((portfolio.totalAccountValue - portfolio.baseBalance) / portfolio.baseBalance * 100).toFixed(2);
 
-  // Get top performers
   const topPerformers = [...portfolio.positions].sort((a, b) => {
     const aReturn = (a.currentPrice - a.avgCost) / a.avgCost;
     const bReturn = (b.currentPrice - b.avgCost) / b.avgCost;
     return bReturn - aReturn;
   }).slice(0, 3);
   
-  // Get underperformers
   const underPerformers = [...portfolio.positions].sort((a, b) => {
     const aReturn = (a.currentPrice - a.avgCost) / a.avgCost;
     const bReturn = (b.currentPrice - b.avgCost) / b.avgCost;
     return aReturn - bReturn;
   }).slice(0, 3);
 
+  const getCurrentPrice = () => {
+    if (!marketData || !marketData[tradeSymbol.toUpperCase()]) return 0;
+    return marketData[tradeSymbol.toUpperCase()].price || 0;
+  };
+
+  const estimatedTotal = getCurrentPrice() * tradeQuantity;
+
   return (
     <div className="portfolio-page">
-      <nav className="navbar">
-        <div className="navbar-logo">
-          Bearhood
+      {/* AI Chatbot - Always Visible */}
+      <AIChatbot user={user} portfolio={portfolio} />
+
+      {/* Trading Modal */}
+      {tradingModalOpen && (
+        <div className="modal-overlay" onClick={closeTradingModal}>
+          <div className="trading-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2><ShoppingCart size={24} />Place Order</h2>
+              <button className="close-modal" onClick={closeTradingModal}>
+                <X size={24} />
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div className="trade-tabs">
+                <button className={`trade-tab ${tradeAction === "BUY" ? "active" : ""}`} onClick={() => setTradeAction("BUY")}>Buy</button>
+                <button className={`trade-tab ${tradeAction === "SELL" ? "active" : ""}`} onClick={() => setTradeAction("SELL")}>Sell</button>
+              </div>
+
+              <div className="trade-form">
+                <div className="form-group">
+                  <label>Stock Symbol</label>
+                  <select value={tradeSymbol} onChange={(e) => setTradeSymbol(e.target.value)} disabled={tradeLoading}>
+                    <option value="AAPL">AAPL - Apple</option>
+                    <option value="MSFT">MSFT - Microsoft</option>
+                    <option value="GOOGL">GOOGL - Alphabet</option>
+                    <option value="AMZN">AMZN - Amazon</option>
+                    <option value="META">META - Meta</option>
+                    <option value="NVDA">NVDA - NVIDIA</option>
+                    <option value="TSLA">TSLA - Tesla</option>
+                    <option value="AMD">AMD - AMD</option>
+                    <option value="WMT">WMT - Walmart</option>
+                    <option value="KO">KO - Coca-Cola</option>
+                    <option value="DIS">DIS - Disney</option>
+                    <option value="NFLX">NFLX - Netflix</option>
+                    <option value="JPM">JPM - JPMorgan</option>
+                    <option value="V">V - Visa</option>
+                    <option value="BA">BA - Boeing</option>
+                    <option value="PLTR">PLTR - Palantir</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Quantity</label>
+                  <input type="number" min="1" value={tradeQuantity} onChange={(e) => setTradeQuantity(e.target.value)} disabled={tradeLoading} />
+                </div>
+
+                {/* Smart Order Suggestions */}
+                <SmartOrderSuggestions
+                  symbol={tradeSymbol}
+                  action={tradeAction}
+                  quantity={tradeQuantity}
+                  currentPrice={getCurrentPrice()}
+                />
+
+                <div className="trade-summary">
+                  <div className="summary-row">
+                    <span>Current Price:</span>
+                    <span className="summary-value">${getCurrentPrice().toFixed(2)}</span>
+                  </div>
+                  <div className="summary-row">
+                    <span>Quantity:</span>
+                    <span className="summary-value">{tradeQuantity}</span>
+                  </div>
+                  <div className="summary-row total">
+                    <span>Estimated Total:</span>
+                    <span className="summary-value">${estimatedTotal.toFixed(2)}</span>
+                  </div>
+                  <div className="summary-row">
+                    <span>Available Cash:</span>
+                    <span className="summary-value cash">${portfolio.cash.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {tradeMessage && (
+                  <div className={`trade-message ${tradeMessage.includes('✅') ? 'success' : 'error'}`}>
+                    {tradeMessage}
+                  </div>
+                )}
+
+                <div className="modal-actions">
+                  <button className="cancel-button" onClick={closeTradingModal} disabled={tradeLoading}>Cancel</button>
+                  <button className={`execute-trade-button ${tradeAction.toLowerCase()}`} onClick={executeTrade} disabled={tradeLoading}>
+                    {tradeLoading ? "Processing..." : `${tradeAction} ${tradeQuantity} Shares`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        
+      )}
+
+      <nav className="navbar">
+        <div className="navbar-logo">MarketSphere</div>
         <button className="mobile-menu-toggle" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
           {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
-        
         <div className={`navbar-items ${mobileMenuOpen ? 'mobile-open' : ''}`}>
           <div className="navbar-links">
             <a href="/dashboard" className="nav-link">Dashboard</a>
             <a href="/portfolio" className="nav-link active">Portfolio</a>
             <a href="/ai-dashboard" className="nav-link">AI Analytics</a>
           </div>
-          
           <div className="navbar-user">
-            {user && (
-              <span className="user-greeting">
-                Welcome, {user.email.split("@")[0]}
-              </span>
-            )}
-            <button 
-              className="logout-button" 
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-            >
+            {user && <span className="user-greeting">Welcome, {user.email.split("@")[0]}</span>}
+            <button className="logout-button" onClick={handleLogout} disabled={isLoggingOut}>
               {isLoggingOut ? "..." : "Logout"}
             </button>
           </div>
@@ -362,56 +463,44 @@ const Portfolio = ({ user }) => {
       <main className="portfolio-main">
         <div className="portfolio-header">
           <h1>Your Portfolio</h1>
-          <div className="last-updated">
-            <Clock size={14} />
-            <span>Last updated: {new Date().toLocaleTimeString()}</span>
+          <div className="header-actions">
+            <button className="trade-now-button" onClick={openTradingModal}>
+              <ShoppingCart size={16} />Trade Now
+            </button>
+            <div className="last-updated">
+              <Clock size={14} />
+              <span>Last updated: {new Date().toLocaleTimeString()}</span>
+            </div>
           </div>
         </div>
         
-        {/* Portfolio Tabs */}
         <div className="portfolio-tabs">
-          <button 
-            className={`tab-button ${activeTab === 'overview' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('overview')}
-          >
-            <PieChartIcon size={16} />
-            Overview
+          <button className={`tab-button ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>
+            <PieChartIcon size={16} />Overview
           </button>
-          <button 
-            className={`tab-button ${activeTab === 'positions' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('positions')}
-          >
-            <BarChart2 size={16} />
-            Positions
+          <button className={`tab-button ${activeTab === 'positions' ? 'active' : ''}`} onClick={() => setActiveTab('positions')}>
+            <BarChart2 size={16} />Positions
           </button>
-          <button 
-            className={`tab-button ${activeTab === 'performance' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('performance')}
-          >
-            <TrendingUp size={16} />
-            Performance
+          <button className={`tab-button ${activeTab === 'performance' ? 'active' : ''}`} onClick={() => setActiveTab('performance')}>
+            <TrendingUp size={16} />Performance
           </button>
-          <button 
-            className={`tab-button ${activeTab === 'orders' ? 'active' : ''}`} 
-            onClick={() => setActiveTab('orders')}
-          >
-            <Activity size={16} />
-            Orders
+          <button className={`tab-button ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
+            <Activity size={16} />Orders
+          </button>
+          <button className={`tab-button ${activeTab === 'ai-tools' ? 'active' : ''}`} onClick={() => setActiveTab('ai-tools')}>
+            <Brain size={16} />AI Tools
           </button>
         </div>
 
         {activeTab === 'overview' && (
           <>
-            {/* Account Summary Section */}
             <section className="portfolio-summary">
               <div className="summary-header">
                 <h2>Account Summary</h2>
                 <button className="refresh-button" onClick={fetchPortfolio}>
-                  <RefreshCw size={16} />
-                  Refresh
+                  <RefreshCw size={16} />Refresh
                 </button>
               </div>
-              
               <div className="summary-cards">
                 <div className="summary-card">
                   <span className="card-label">Base Amount</span>
@@ -444,7 +533,6 @@ const Portfolio = ({ user }) => {
               </div>
             </section>
             
-            {/* Quick Insights */}
             <section className="quick-insights">
               <h2>Quick Insights</h2>
               <div className="insights-grid">
@@ -457,7 +545,6 @@ const Portfolio = ({ user }) => {
                     {portfolio12MonthReturn >= 0 ? "Outperforming" : "Underperforming"} the market by {Math.abs(portfolio12MonthReturn - 8.4).toFixed(2)}%
                   </div>
                 </div>
-                
                 <div className="insight-card">
                   <h3>Cash Allocation</h3>
                   <div className="insight-value">
@@ -467,7 +554,6 @@ const Portfolio = ({ user }) => {
                     {(portfolio.cash / portfolio.totalAccountValue * 100) > 20 ? "Consider investing more" : "Well invested"}
                   </div>
                 </div>
-                
                 <div className="insight-card">
                   <h3>Diversification</h3>
                   <div className="insight-value">
@@ -477,7 +563,6 @@ const Portfolio = ({ user }) => {
                     {portfolio.positions.length < 5 ? "Consider adding more stocks" : "Well diversified"}
                   </div>
                 </div>
-                
                 <div className="insight-card">
                   <h3>Trading Activity</h3>
                   <div className="insight-value">
@@ -489,41 +574,28 @@ const Portfolio = ({ user }) => {
                 </div>
               </div>
             </section>
+
+            {/* AI Predictive Alerts */}
+            <PredictiveAlerts portfolio={portfolio} />
+
+            {/* AI Risk Analytics Dashboard */}
+            <RiskAnalyticsDashboard portfolio={portfolio} />
             
-            {/* Portfolio Distribution Chart */}
             <section className="portfolio-charts">
               <div className="chart-container">
                 <div className="chart-header">
                   <h2>Portfolio Distribution</h2>
                 </div>
-                
                 {pieData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={380}>
                     <PieChart>
-                      <Pie
-                        data={pieData}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={80}
-                        outerRadius={110}
-                        fill="#00c853"
-                        paddingAngle={2}
-                        labelLine={false}
-                        label={renderCustomizedLabel}
-                      >
+                      <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={80} outerRadius={110} fill="#00c853" paddingAngle={2} labelLine={false} label={renderCustomizedLabel}>
                         {pieData.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
                       <ReTooltip content={<CustomTooltip total={totalMarketValue} />} />
-                      <Legend
-                        content={<CustomLegend totalValue={totalMarketValue} />}
-                        layout="vertical"
-                        verticalAlign="middle"
-                        align="right"
-                      />
+                      <Legend content={<CustomLegend totalValue={totalMarketValue} />} layout="vertical" verticalAlign="middle" align="right" />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (
@@ -532,7 +604,6 @@ const Portfolio = ({ user }) => {
               </div>
             </section>
             
-            {/* Top Performers */}
             <div className="performance-grid">
               <section className="performers-section">
                 <h2>Top Performers</h2>
@@ -551,7 +622,6 @@ const Portfolio = ({ user }) => {
                   ))}
                 </div>
               </section>
-              
               <section className="performers-section">
                 <h2>Underperformers</h2>
                 <div className="performers-list">
@@ -579,15 +649,10 @@ const Portfolio = ({ user }) => {
               <div className="section-header">
                 <h2>Current Positions</h2>
                 <div className="section-actions">
-                  <button className="action-button">
-                    <Filter size={14} /> Filter
-                  </button>
-                  <button className="action-button" onClick={fetchPortfolio}>
-                    <RefreshCw size={14} /> Refresh
-                  </button>
+                  <button className="action-button"><Filter size={14} /> Filter</button>
+                  <button className="action-button" onClick={fetchPortfolio}><RefreshCw size={14} /> Refresh</button>
                 </div>
               </div>
-              
               {portfolio.positions && portfolio.positions.length > 0 ? (
                 <div className="positions-table-wrapper">
                   <table className="positions-table modern">
@@ -635,24 +700,18 @@ const Portfolio = ({ user }) => {
                 <div className="empty-state">
                   <DollarSign size={48} />
                   <p>No active positions available.</p>
-                  <button className="primary-button">Start Trading</button>
+                  <button className="primary-button" onClick={openTradingModal}>Start Trading</button>
                 </div>
               )}
             </section>
-            
             <section className="portfolio-details-charts">
-              {/* Profit/Loss by Position Chart */}
               <div className="chart-container">
                 <div className="chart-header">
                   <h2>Profit/Loss by Position</h2>
                 </div>
-                
                 {profitLossData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={350}>
-                    <BarChart
-                      data={profitLossData}
-                      margin={{ top: 20, right: 30, left: 50, bottom: 20 }}
-                    >
+                    <BarChart data={profitLossData} margin={{ top: 20, right: 30, left: 50, bottom: 20 }}>
                       <defs>
                         <linearGradient id="profitGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#00e676" stopOpacity={0.8} />
@@ -669,10 +728,7 @@ const Portfolio = ({ user }) => {
                       <ReTooltip formatter={(value) => [`$${value.toFixed(2)}`, "Profit/Loss"]} />
                       <Bar dataKey="value" radius={[8, 8, 0, 0]}>
                         {profitLossData.map((entry, index) => (
-                          <Cell 
-                            key={`cell-${index}`} 
-                            fill={entry.value >= 0 ? "url(#profitGradient)" : "url(#lossGradient)"} 
-                          />
+                          <Cell key={`cell-${index}`} fill={entry.value >= 0 ? "url(#profitGradient)" : "url(#lossGradient)"} />
                         ))}
                         <LabelList dataKey="value" position="top" formatter={(value) => `$${value.toFixed(0)}`} fill="#fff" />
                       </Bar>
@@ -685,7 +741,7 @@ const Portfolio = ({ user }) => {
             </section>
           </>
         )}
-        
+
         {activeTab === 'performance' && (
           <>
             <section className="portfolio-performance">
@@ -699,13 +755,9 @@ const Portfolio = ({ user }) => {
                   <button className={`range-button ${timeRange === 'ALL' ? 'active' : ''}`} onClick={() => setTimeRange('ALL')}>ALL</button>
                 </div>
               </div>
-                
               <div className="performance-chart">
-              <ResponsiveContainer width="100%" height={400}>
-                  <AreaChart
-                    data={performanceData}
-                    margin={{ top: 20, right: 30, left: 30, bottom: 20 }}
-                  >
+                <ResponsiveContainer width="100%" height={400}>
+                  <AreaChart data={performanceData} margin={{ top: 20, right: 30, left: 30, bottom: 20 }}>
                     <defs>
                       <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#00c853" stopOpacity={0.3} />
@@ -713,35 +765,13 @@ const Portfolio = ({ user }) => {
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                    <XAxis 
-                      dataKey="date" 
-                      stroke="#aaa" 
-                      tick={{ fill: "#aaa" }} 
-                      tickLine={{ stroke: "#444" }}
-                    />
-                    <YAxis 
-                      stroke="#aaa" 
-                      tickFormatter={(value) => `$${value.toFixed(0)}`} 
-                      tick={{ fill: "#aaa" }} 
-                      tickLine={{ stroke: "#444" }}
-                    />
-                    <ReTooltip 
-                      formatter={(value) => [`$${value.toFixed(2)}`, "Portfolio Value"]}
-                      contentStyle={{ backgroundColor: "#1e1e1e", border: "1px solid #444" }}
-                      labelStyle={{ color: "#aaa" }}
-                    />
-                    <Area 
-                      type="monotone" 
-                      dataKey="value" 
-                      stroke="#00c853" 
-                      fillOpacity={1} 
-                      fill="url(#colorValue)" 
-                      strokeWidth={2}
-                    />
+                    <XAxis dataKey="date" stroke="#aaa" tick={{ fill: "#aaa" }} tickLine={{ stroke: "#444" }} />
+                    <YAxis stroke="#aaa" tickFormatter={(value) => `$${value.toFixed(0)}`} tick={{ fill: "#aaa" }} tickLine={{ stroke: "#444" }} />
+                    <ReTooltip formatter={(value) => [`$${value.toFixed(2)}`, "Portfolio Value"]} contentStyle={{ backgroundColor: "#1e1e1e", border: "1px solid #444" }} labelStyle={{ color: "#aaa" }} />
+                    <Area type="monotone" dataKey="value" stroke="#00c853" fillOpacity={1} fill="url(#colorValue)" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              
               <div className="performance-metrics">
                 <div className="metric-card">
                   <span className="metric-label">Starting Value</span>
@@ -764,7 +794,6 @@ const Portfolio = ({ user }) => {
                   </span>
                 </div>
               </div>
-              
               <div className="insights-section">
                 <h3>Performance Insights</h3>
                 <div className="insights-container">
@@ -777,7 +806,6 @@ const Portfolio = ({ user }) => {
                       <p>Your portfolio has grown by {(((performanceData[performanceData.length - 1].value - performanceData[0].value) / performanceData[0].value) * 100).toFixed(2)}% over the selected period.</p>
                     </div>
                   </div>
-                  
                   <div className="insight-item">
                     <div className="insight-icon">
                       <BarChart2 size={20} />
@@ -787,7 +815,6 @@ const Portfolio = ({ user }) => {
                       <p>Your portfolio shows moderate volatility compared to market benchmarks.</p>
                     </div>
                   </div>
-                  
                   <div className="insight-item">
                     <div className="insight-icon">
                       <Calendar size={20} />
@@ -821,24 +848,12 @@ const Portfolio = ({ user }) => {
                     <div className="filter-grid">
                       <div className="filter-group">
                         <label>Min Value ($)</label>
-                        <input 
-                          type="number" 
-                          name="minValue" 
-                          value={filters.minValue}
-                          onChange={handleFilterChange}
-                        />
+                        <input type="number" name="minValue" value={filters.minValue} onChange={handleFilterChange} />
                       </div>
-                      
                       <div className="filter-group">
                         <label>Max Value ($)</label>
-                        <input 
-                          type="number" 
-                          name="maxValue" 
-                          value={filters.maxValue}
-                          onChange={handleFilterChange}
-                        />
+                        <input type="number" name="maxValue" value={filters.maxValue} onChange={handleFilterChange} />
                       </div>
-                      
                       <div className="filter-group">
                         <label>Date Range</label>
                         <select name="dateRange" value={filters.dateRange} onChange={handleFilterChange}>
@@ -850,7 +865,6 @@ const Portfolio = ({ user }) => {
                           <option value="year">This Year</option>
                         </select>
                       </div>
-                      
                       <div className="filter-group">
                         <label>Order Type</label>
                         <select name="orderType" value={filters.orderType} onChange={handleFilterChange}>
@@ -860,7 +874,6 @@ const Portfolio = ({ user }) => {
                         </select>
                       </div>
                     </div>
-                    
                     <div className="filter-actions">
                       <button type="button" className="cancel-button" onClick={toggleFilter}>Cancel</button>
                       <button type="submit" className="apply-button">Apply Filters</button>
@@ -898,9 +911,7 @@ const Portfolio = ({ user }) => {
                           <td>${order.price.toFixed(2)}</td>
                           <td className="total-cell">${order.total.toFixed(2)}</td>
                           <td>
-                            <span className="status-pill completed">
-                              Completed
-                            </span>
+                            <span className="status-pill completed">Completed</span>
                           </td>
                           <td className="message-cell">{order.message}</td>
                         </tr>
@@ -912,11 +923,10 @@ const Portfolio = ({ user }) => {
                 <div className="empty-state">
                   <Activity size={48} />
                   <p>No order history available.</p>
-                  <button className="primary-button">Place First Order</button>
+                  <button className="primary-button" onClick={openTradingModal}>Place First Order</button>
                 </div>
               )}
               
-              {/* Trading Volume Chart */}
               <div className="chart-container">
                 <div className="chart-header">
                   <h3>
@@ -926,14 +936,9 @@ const Portfolio = ({ user }) => {
                     </button>
                   </h3>
                 </div>
-                
                 {barData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={Math.max(300, barData.length * 40)}>
-                    <BarChart
-                      data={barData}
-                      layout="vertical"
-                      margin={{ top: 5, right: 50, left: 50, bottom: 5 }}
-                    >
+                    <BarChart data={barData} layout="vertical" margin={{ top: 5, right: 50, left: 50, bottom: 5 }}>
                       <defs>
                         <linearGradient id="barGradient" x1="0" y1="0" x2="1" y2="0">
                           <stop offset="0%" stopColor="#00c853" stopOpacity={0.8} />
@@ -943,7 +948,17 @@ const Portfolio = ({ user }) => {
                       <CartesianGrid strokeDasharray="3 3" stroke="#333" />
                       <XAxis type="number" stroke="#aaa" />
                       <YAxis dataKey="symbol" type="category" stroke="#aaa" width={60} />
-                      <ReTooltip formatter={(value) => [`${value} shares`, "Volume"]} />
+                      <ReTooltip 
+                        contentStyle={{ 
+                          backgroundColor: "#1e1e1e", 
+                          border: "1px solid #444",
+                          borderRadius: "8px",
+                          padding: "10px"
+                        }}
+                        labelStyle={{ color: "#aaa", fontWeight: "600", marginBottom: "5px" }}
+                        itemStyle={{ color: "#00c853", fontWeight: "500" }}
+                        formatter={(value) => [`${value} shares`, "Volume"]}
+                      />
                       <Bar dataKey="volume" fill="url(#barGradient)" radius={[0, 4, 4, 0]}>
                         <LabelList dataKey="volume" position="right" fill="#fff" />
                       </Bar>
@@ -956,10 +971,41 @@ const Portfolio = ({ user }) => {
             </section>
           </>
         )}
+
+        {/* NEW: AI Tools Tab */}
+        {activeTab === 'ai-tools' && (
+          <>
+            {/* Backtesting Simulator */}
+            <BacktestingSimulator portfolio={portfolio} />
+            
+            {/* Sentiment Analysis */}
+            <SentimentDashboard portfolio={portfolio} />
+            
+            {/* Social Trading Leaderboard */}
+            <SocialTradingLeaderboard />
+            
+            {/* AI Rebalancing */}
+            <AIRebalancing 
+              portfolio={portfolio} 
+              onExecuteRebalance={async (trade) => {
+                await fetch("http://127.0.0.1:8000/trade", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: trade.action,
+                    symbol: trade.symbol,
+                    quantity: trade.quantity,
+                    email: user.email,
+                  }),
+                });
+              }}
+            />
+          </>
+        )}
       </main>
       
       <div className="portfolio-footer">
-        <span>© 2025 Bearhood. All rights reserved.</span>
+        <span>© 2025 MarketSphere. All rights reserved.</span>
         <div className="footer-links">
           <a href="#">Terms</a>
           <a href="#">Privacy</a>
