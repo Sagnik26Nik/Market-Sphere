@@ -4,7 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebaseConfig";
 // Import your existing components
 import Sample_Dash from "./Sample_Dash";
-
+import AIDashboard from "./pages/AIDashboard";
 // Import new auth components
 import Login from "./pages/auth/Login";
 import VerifyEmail from "./pages/auth/VerifyEmail";
@@ -83,7 +83,13 @@ const App = () => {
             (isEmailVerified ? <Sample_Dash user={user} /> : <Navigate to="/verify-email" />)
           } 
         />
-
+        <Route 
+          path="/ai-dashboard" 
+          element={!isAuthenticated ? 
+            <Navigate to="/login" /> : 
+            (isEmailVerified ? <AIDashboard user={user} /> : <Navigate to="/verify-email" />)
+          } 
+        />
         <Route 
           path="/portfolio" 
           element={!isAuthenticated ? 

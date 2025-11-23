@@ -339,6 +339,7 @@ const Portfolio = ({ user }) => {
           <div className="navbar-links">
             <a href="/dashboard" className="nav-link">Dashboard</a>
             <a href="/portfolio" className="nav-link active">Portfolio</a>
+            <a href="/ai-dashboard" className="nav-link">AI Analytics</a>
           </div>
           
           <div className="navbar-user">

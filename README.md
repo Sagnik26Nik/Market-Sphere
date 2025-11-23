@@ -1,257 +1,323 @@
-# Paper Trading App Documentation
+# 🌐 Market Sphere - AI-Powered Paper Trading Platform
 
-## Overview
-A comprehensive full-stack paper trading platform allowing users to simulate stock trading with real-time market data. Built with a React frontend and Python backend, this platform offers an authentic trading experience without financial risk.
+A full-stack paper trading application with real-time stock data, AI analytics powered by Databricks Delta Lake, and comprehensive portfolio management.
 
-## Architecture
+![Market Sphere](https://img.shields.io/badge/Status-Active-success)
+![React](https://img.shields.io/badge/React-19.1.0-blue)
+![Python](https://img.shields.io/badge/Python-3.13-yellow)
+![Databricks](https://img.shields.io/badge/Databricks-Delta%20Lake-orange)
+
+## 🎯 Features
+
+### 📊 Trading Dashboard
+- **Real-time stock prices** from Yahoo Finance
+- **Interactive charts** with multiple timeframes (1D, 1W, 1M, YTD, 1Y, 5Y, MAX)
+- **Live trading** with buy/sell functionality
+- **14+ stocks** including AAPL, MSFT, GOOGL, TSLA, AMZN, NVDA, META, and more
+
+### 💼 Portfolio Management
+- **Account summary** with cash, positions, and total value
+- **P&L tracking** with visual charts
+- **Order history** with complete trade logs
+- **Performance metrics** and insights
+- **Top/worst performers** analysis
+
+### 🤖 AI Analytics Dashboard
+- **Query stock data** from Databricks Delta Lake
+- **Performance analysis** with min/max/avg statistics
+- **Compare multiple stocks** side-by-side
+- **Historical data** for 5 major stocks (250 days × 5 stocks = 1,250 rows)
+
+### 🔐 User Authentication
+- Firebase authentication with email verification
+- Secure login/signup flows
+- Password reset functionality
+
+---
+
+## 🏗️ Technology Stack
 
 ### Frontend
-- Framework: React Single Page Application (SPA) built with Create React App
-- Market Data: Real-time updates via WebSocket connection 
-- Visualization: Interactive charts powered by Recharts library
-- Authentication: Secure user management through Firebase
-- Styling: Responsive design with modern CSS techniques
+- **React 19.1.0** - Modern UI framework
+- **React Router** - Client-side routing
+- **Recharts** - Data visualization
+- **Lucide React** - Icons
+- **Firebase Auth** - Authentication
 
 ### Backend
-- Server: Python WebSocket server handling real-time communications
-- Database: SQLite for data persistence with efficient query optimization
-- Data Processing: Real-time market data ingestion and processing pipeline
-- Business Logic: Robust implementation of trading mechanics and order execution
+- **Flask** - AI Analytics API (Port 5001)
+- **FastAPI** - WebSocket server for real-time data (Port 8000)
+- **SQLite** - User data & trade history
+- **Databricks SQL** - Data warehouse queries
 
-### Cloud
-#### Azure Databricks:
-- Processes large historical stock datasets and writes them into Delta format tables.
+### Data Infrastructure
+- **Databricks SQL Warehouse** - Cloud data processing
+- **Delta Lake** - ACID-compliant data lakehouse
+- **Azure ADLS Gen2** - Cloud storage
+- **Yahoo Finance API** - Live stock prices
 
-#### Azure Data Lake Storage (ADLS):
-- Serves as the primary cloud storage for processed market data.
+---
 
-#### Azure Key Vault:
-- Securely stores sensitive information like storage account keys and client secrets.
+## 📦 Installation
 
-#### Azure Data Factory (ADF):
-- Schedules and automates daily ingestion pipelines by triggering Databricks notebooks.
-
-
-## Prerequisites
-- Node.js ≥ 16.0.0
-- Python ≥ 3.10.0
-- pip (Python package manager)
+### Prerequisites
+- Python 3.13+
+- Node.js 18+
 - Git
 
-## Installation & Setup
-
-### 1. Clone the Repository
+### 1. Clone Repository
 ```bash
-git clone <repository-url>
-cd PaperTradingApp
+git clone https://github.com/Sagnik26Nik/Market-Sphere.git
+cd Market-Sphere
 ```
 
-### 2. Frontend Setup
-```bash
-cd frontend
-npm install
-```
-
-Create a `firebaseConfig.js` file in the frontend/src/ directory:
-```javascript
-import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-
-const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_DOMAIN.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_BUCKET.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID",
-  measurementId: "YOUR_MEASUREMENT_ID"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-
-export { auth };
-```
-
-### 3. Backend Setup
+### 2. Install Python Dependencies
 ```bash
 cd python
 pip install -r requirements.txt
 ```
 
-- **Make sure to store important keys in Azure Key Vault Secrets and make them accessible** 
-
-Set Spark Config
-```
-spark.conf.set("fs.azure.account.key.<Storage Account>.dfs.core.windows.net", secret.value)
-```
-
-Create a `secrets.env` file in the python directory to retrieve data from ADLS:
-```
-AZURE_CLIENT_ID="YOUR_CLIENT_ID"
-AZURE_TENANT_ID="YOUR_TENANT_ID"
-AZURE_CLIENT_SECRET="YOUR_CLIENT_SECRET"
+### 3. Install Frontend Dependencies
+```bash
+cd frontend
+npm install
 ```
 
-- **Make sure you have data available in Azure Blob Storage in detla table (parquet) format.** 
+### 4. Configure Environment Variables
 
-Accessing Data
+Create `python/secrets.env`:
+```env
+# Databricks Configuration
+DATABRICKS_TOKEN=your_databricks_token
+DATABRICKS_HOST=your_databricks_host
+DATABRICKS_HTTP_PATH=your_sql_warehouse_path
+
+# Azure Configuration (optional)
+AZURE_TENANT_ID=your_tenant_id
+AZURE_CLIENT_ID=your_client_id
+AZURE_CLIENT_SECRET=your_client_secret
 ```
-df = spark.read.format("delta").load("abfss://<Blob Container>@<Storage Account>.dfs.core.windows.net/<path/to/delta/table>")
 
-example:
-df = spark.read.format("delta").load("abfss://data@pprtradingstorage.dfs.core.windows.net/clean/stocks_data/")
+Create `frontend/src/firebaseConfig.js`:
+```javascript
+// Your Firebase configuration
+export const firebaseConfig = {
+  apiKey: "your_api_key",
+  authDomain: "your_auth_domain",
+  projectId: "your_project_id",
+  // ... other config
+};
 ```
-
-
-### 4. Cloud Infrastructure Setup
-
-To fully enable the backend functionality, follow these steps to configure the cloud environment:
 
 ---
 
-#### Create Azure Data Lake Storage (ADLS) Account
+## 🚀 Running the Application
 
-- Set up a **Storage Account** with **hierarchical namespace enabled** (to use Data Lake Gen2 features).
-- Create a **Blob Container** (e.g., `data`) where Delta tables will be stored.
+### Start Backend Servers
 
----
-
-#### Create Azure Key Vault
-
-- Add secrets for:
-  - `SAS-TOKEN`
-  - `STORAGE-KEY`
-- Grant **access policies** to allow Databricks and applications to retrieve secrets securely.
-
----
-
-#### Deploy Azure Databricks Workspace
-
-- Create a **Databricks workspace**.
-- Configure your workspace to access your Key Vault via a **Databricks Secret Scope**.
-- Install required libraries in Databricks (e.g., `delta-core`, `azure-storage`).
-- Upload or create Databricks Notebooks to process and append data into Delta tables.
-
----
-
-#### Configure Azure Data Factory (ADF)
-
-- Create an **ADF pipeline** that triggers Databricks notebooks **daily at 12:00 AM**.
-- Set up **Linked Services** for Databricks and ADLS.
-- Monitor pipeline executions through the **ADF Monitoring dashboard**.
-
----
-
-
-*Note: If using Anaconda or running locally, place the following JAR files in `/opt/anaconda3/envs/trading/jars` or `C:\Spark\spark-3.5.5-bin-hadoop3\jars`:*
-- hadoop-azure-datalake-3.3.1.jar
-- hadoop-azure-3.3.1.jar
-
-## Running the Application
-
-### 1. Start the Backend Server
+**Terminal 1 - Flask API (AI Analytics):**
 ```bash
 cd python
-python -m uvicorn websocket:app --reload
+python ai_api.py
 ```
-The WebSocket server will be available at `ws://localhost:8000`.
+Runs on: `http://localhost:5001`
 
-### 2. Start the Frontend Development Server
+**Terminal 2 - WebSocket Server (Live Data):**
+```bash
+cd python
+python simple_websocket.py
+```
+Runs on: `http://localhost:8000`
+
+### Start Frontend
+
+**Terminal 3 - React App:**
 ```bash
 cd frontend
 npm start
 ```
-Access the application at `http://localhost:3000`.
+Runs on: `http://localhost:3000`
 
-## Key Features
+---
 
-### Authentication
-- Secure email/password registration and login
-- Email verification workflow
-- Self-service password reset functionality
-- Session management
-
-### Trading Features
-- Real-time stock price updates with minimal latency
-- Market buy/sell order execution
-- Comprehensive portfolio tracking and management
-- Performance metrics including P&L, ROI, and drawdown
-- Detailed order history with execution analytics
-
-### Charts & Analytics
-- Interactive price charts with customizable indicators
-- Multiple timeframe options (1D, 1W, 1M, 3M, 6M, 1Y)
-- Portfolio performance visualization with benchmark comparison
-- Trading volume analysis with liquidity indicators
-- Position sizing recommendations
-
-## Project Structure
+## 📊 Data Architecture
 ```
-frontend/
-  ├── public/           # Static assets and HTML template
-  ├── src/
-  │   ├── components/   # Reusable components
-  │   ├── pages/        # Page-level components
-  │   ├── App.js        # Application root component
-  │   ├── Sample_Dash.js   # Application dashboard component
-  │   ├── Portfolio.js   # Application portfolio component
-  │   ├── index.css  
-  │   ├── portfolio.css   
-  │   ├── index.js      # Entry point
-  │   ├── index.html    
-  ├── package.json      # Dependencies and scripts
-  └── README.md         # Frontend documentation
-
-python/
-  ├── data_extraction.py   # Market data ingestion logic
-  ├── database.py          # Database models and operations
-  ├── profit_loss.py       # P&L calculation algorithms
-  ├── websocket.py         # WebSocket server implementation
-  └── requirements.txt     # Python dependencies
+┌─────────────────────────────────────────────┐
+│           React Frontend (Port 3000)        │
+│  • Dashboard  • Portfolio  • AI Analytics   │
+└────────────┬────────────────┬───────────────┘
+             │                │
+             │                │
+    ┌────────▼─────┐   ┌─────▼──────────┐
+    │   FastAPI    │   │  Flask API     │
+    │  WebSocket   │   │  AI Analytics  │
+    │  (Port 8000) │   │  (Port 5001)   │
+    └────────┬─────┘   └─────┬──────────┘
+             │                │
+    ┌────────▼─────┐   ┌─────▼──────────┐
+    │ Yahoo Finance│   │   Databricks   │
+    │  Live Prices │   │  SQL Warehouse │
+    └──────────────┘   └─────┬──────────┘
+                             │
+                      ┌──────▼───────────┐
+                      │    Delta Lake    │
+                      │ (Azure ADLS Gen2)│
+                      └──────────────────┘
 ```
 
-## Known Limitations
-- Limited to specific stock symbols (currently supports top 14 US stocks)
-- Uses simulated market data in development environment
-- Supports basic order types only (market orders)
-- No options or derivatives trading
-- Historical data limited to 5 years
+---
 
-## Future Improvements
-1. Add advanced order types (limit orders, stop losses, trailing stops)
-2. Implement comprehensive technical indicators library
-3. Create paper trading competitions with leaderboards
-4. Expand available trading instruments (options, futures, forex)
-5. Enhance portfolio analytics with risk metrics
-6. Integrate social features for community learning
-7. Add mobile applications for iOS and Android
+## 🎨 Features in Detail
 
-## Troubleshooting
+### AI Analytics Tools
 
-### Common Issues
+1. **Query Stock Data**
+   - Fetch OHLCV data for any symbol
+   - Adjustable row limits
+   - Date range filtering
 
-#### WebSocket Connection Failed
-- Verify the backend server is running and accessible
-- Check WebSocket URL configuration in frontend code
-- Confirm no firewall or network restrictions are blocking WebSocket traffic
-- Examine backend logs for connection rejection errors
+2. **Analyze Stock Performance**
+   - Trading days count
+   - Min/max price range
+   - Average closing price
+   - Average volume
 
-#### Authentication Errors
-- Verify Firebase configuration matches your project settings
-- Check email verification status in Firebase console
-- Clear browser cache and cookies
-- Ensure proper CORS configuration in backend
+3. **Compare Stocks**
+   - Side-by-side comparison
+   - Performance metrics
+   - Price ranges
+   - Volume analysis
 
-#### Performance Issues
-- Monitor WebSocket message frequency and payload size
-- Check for memory leaks in React components
-- Review backend resource utilization during peak loads
-- Optimize database queries causing slowdowns
+### Portfolio Features
 
-### Development Tips
-- Use Chrome DevTools Network tab to monitor WebSocket traffic
-- Enable React Developer Tools for component debugging
-- Implement logging for critical backend operations
-- Test with different network conditions using Chrome DevTools
-- Use mock data during frontend development for consistent testing
+- **Real-time P&L** calculations
+- **Position tracking** with average cost basis
+- **Order history** with timestamps
+- **Performance charts** (pie, bar, line)
+- **Top/worst performers** identification
+- **Diversification analysis**
+
+---
+
+## 🗂️ Project Structure
+```
+Market-Sphere/
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── MarketDataContext.js
+│   │   │   ├── StockTrade.js
+│   │   │   └── TradeBox.js
+│   │   ├── pages/
+│   │   │   ├── auth/
+│   │   │   ├── AIDashboard.js
+│   │   │   └── Landing.js
+│   │   ├── App.js
+│   │   ├── Portfolio.js
+│   │   └── Sample_Dash.js
+│   └── package.json
+├── python/
+│   ├── ai_api.py              # Flask API for AI analytics
+│   ├── simple_websocket.py    # FastAPI WebSocket server
+│   ├── databricks_tools.py    # AI query functions
+│   ├── databricks_reader.py   # Databricks connection
+│   ├── database.py            # SQLite operations
+│   ├── profit_loss.py         # Trading logic
+│   └── secrets.env            # Configuration (gitignored)
+├── utils/
+│   └── ingestUtility.py
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## 🔧 Configuration
+
+### Databricks Setup
+1. Create a SQL Warehouse in Databricks
+2. Create database: `CREATE DATABASE paper_trading`
+3. Upload stock data to Delta Lake
+4. Get your access token and SQL warehouse path
+
+### Firebase Setup
+1. Create Firebase project
+2. Enable Email/Password authentication
+3. Add web app and get configuration
+4. Update `firebaseConfig.js`
+
+---
+
+## 📈 Sample Data
+
+The application includes sample data for:
+- **AAPL** (Apple Inc.)
+- **MSFT** (Microsoft Corporation)
+- **GOOGL** (Alphabet Inc.)
+- **TSLA** (Tesla Inc.)
+- **AMZN** (Amazon.com Inc.)
+
+**Time Period**: ~250 trading days  
+**Total Rows**: 1,250 OHLCV records
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+---
+
+## 📝 License
+
+This project is licensed under the MIT License.
+
+---
+
+## 👨‍💻 Author
+
+**Sagnik Chatterjee**
+- GitHub: [@Sagnik26Nik](https://github.com/Sagnik26Nik)
+- Email: sagnikc2608@gmail.com
+
+---
+
+## 🙏 Acknowledgments
+
+- **Yahoo Finance** for real-time stock data
+- **Databricks** for Delta Lake data infrastructure
+- **Firebase** for authentication services
+- **React** and **FastAPI** communities
+
+---
+
+## 🐛 Known Issues
+
+- WebSocket requires live internet connection for Yahoo Finance API
+- Portfolio page needs WebSocket server running
+- MCP Data Lake Agent partially implemented (direct SQL used instead)
+
+---
+
+## 🚀 Future Enhancements
+
+- [ ] Real MCP integration with NLP queries
+- [ ] More technical indicators (RSI, MACD, Bollinger Bands)
+- [ ] Backtesting framework
+- [ ] Social features (leaderboards, shared portfolios)
+- [ ] Mobile responsive improvements
+- [ ] Dark/light theme toggle
+- [ ] Export portfolio to PDF/CSV
+- [ ] Email notifications for price alerts
+
+---
+
+**⭐ Star this repo if you find it helpful!**

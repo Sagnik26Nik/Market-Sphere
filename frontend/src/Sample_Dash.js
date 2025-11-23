@@ -71,6 +71,7 @@ const Sample_Dash = ({ user }) => {
           <div className="navbar-links">
             <a href="/dashboard" className="nav-link active">Dashboard</a>
             <a href="/portfolio" className="nav-link">Portfolio</a>
+            <a href="/ai-dashboard" className="nav-link">AI Analytics</a>
           </div>
           <div className="navbar-user">
             {user && (
