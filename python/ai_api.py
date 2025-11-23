@@ -1,4 +1,3 @@
-# ai_api.py - Enhanced with connection pooling, caching, and performance monitoring
 print(">>> ai_api.py starting...")
 
 from flask import Flask, jsonify, request
@@ -6,6 +5,7 @@ from flask_cors import CORS
 import os
 import sys
 import time
+import threading
 
 # Import MCP bridge
 print(">>> Attempting to import MCP bridge...")
@@ -25,6 +25,38 @@ app = Flask(__name__)
 CORS(app)
 
 print(">>> Flask app created successfully.")
+connection_warmed = False
+warming_lock = threading.Lock()
+
+def warm_connection():
+    """Pre-warm the Databricks connection in background"""
+    global connection_warmed
+    
+    with warming_lock:
+        if connection_warmed:
+            return
+        
+        print("\n" + "=" * 60)
+        print(">>> 🔥 WARMING UP DATABASE CONNECTION...")
+        print("=" * 60)
+        
+        try:
+            # Import here to avoid circular dependencies
+            from databricks_tools import analyze_stock_performance
+            
+            # Execute a lightweight query to establish connection
+            result = analyze_stock_performance(symbol="AAPL")
+            connection_warmed = True
+            print(">>> ✅ Connection warmed successfully!")
+            print("=" * 60 + "\n")
+        except Exception as e:
+            print(f">>> ⚠️ Connection warming failed (will retry on first query): {e}")
+            print("=" * 60 + "\n")
+
+# Start warming connection in background
+print(">>> Starting background connection warming...")
+warming_thread = threading.Thread(target=warm_connection, daemon=True)
+warming_thread.start()
 
 # ========== DATABRICKS MARKET DATA ENDPOINTS ==========
 
@@ -101,9 +133,19 @@ def ai_query():
         print(f">>> 🔍 AI query received: tool={tool_name}")
         print(f">>> 📊 Parameters: {params}")
         
+        # NEW: Wait for connection to warm (max 10 seconds)
+        wait_start = time.time()
+        while not connection_warmed and (time.time() - wait_start) < 10:
+            time.sleep(0.1)
+        
+        if connection_warmed:
+            print(">>> ♻️  Using pre-warmed connection")
+        else:
+            print(">>> 🔄 Connection not warmed yet, establishing now...")
+        
         start_time = time.time()
         
-        # Use cached query system (NEW: caching layer)
+        # Use cached query system (existing functionality)
         result = get_cached_result(tool_name, params)
         
         elapsed = time.time() - start_time
@@ -329,6 +371,7 @@ if __name__ == "__main__":
     print(">>>   ✅ Connection pooling")
     print(">>>   ✅ Query result caching (LRU, 100 entries)")
     print(">>>   ✅ Performance monitoring")
+    print(">>>   ✅ Background connection pre-warming")  # NEW LINE
     print()
     
     try:
